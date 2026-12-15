@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Handoff "Files to Read" no longer lists every spec and plan**: `handoff-create`
+  added each `*.md` under `docs/rubypowers/{plans,specs}` and
+  `docs/superpowers/{plans,specs}`, so a project with a few hundred of them got a
+  few hundred lines in every handoff and again after every compaction. It now
+  lists the ones this branch touched (uncommitted, or committed since it left
+  the default branch). When there are none, it lists the three most recently
+  modified.
+
 ## [8.1.0] - 2026-10-31
 
 ### Changed

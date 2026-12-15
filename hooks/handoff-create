@@ -55,20 +55,62 @@ if [ -d "${PROJECT_ROOT}/.claude/plans" ]; then
   done
 fi
 
+# Plan/spec docs this branch touched (uncommitted or committed since it left the
+# default branch). A repo with hundreds of docs would otherwise list all of them.
+BASE_REF=""
+for candidate in origin/HEAD origin/main origin/master main master; do
+  if git rev-parse --verify -q "$candidate" >/dev/null 2>&1; then
+    BASE_REF="$(git merge-base HEAD "$candidate" 2>/dev/null || true)"
+    [ -n "$BASE_REF" ] && break
+  fi
+done
+CHANGED_PATHS="$(
+  {
+    git status --porcelain -uall --no-renames 2>/dev/null | cut -c4-
+    [ -n "$BASE_REF" ] && git diff --no-renames --name-only "${BASE_REF}...HEAD" 2>/dev/null
+  } || true
+)"
+MAX_DOCS_FALLBACK=3
+DOCS_LISTED=""
+
+add_doc() {
+  local f="$1" label="$2" rel
+  [ -f "$f" ] || return 0
+  rel="${f#"${PROJECT_ROOT}/"}"
+  case "$FILES_TO_READ" in *"\`${rel}\`"*) return 0 ;; esac
+  FILES_TO_READ="${FILES_TO_READ}- \`${rel}\` (${label})\n"
+  DOCS_LISTED=1
+}
+
 # RubyPowers docs first, then legacy superpowers docs. Keep this order stable
 # during migration and scan each tree once to avoid duplicate handoff entries.
+ALL_DOCS=""
 for docs_root in rubypowers superpowers; do
   for doc_kind in plans specs; do
     docs_dir="${PROJECT_ROOT}/docs/${docs_root}/${doc_kind}"
     [ -d "$docs_dir" ] || continue
+    label="$([ "$doc_kind" = "specs" ] && printf spec || printf plan)"
     for f in "$docs_dir"/*.md; do
       [ -f "$f" ] || continue
       rel="${f#"${PROJECT_ROOT}/"}"
-      label="$([ "$doc_kind" = "specs" ] && printf spec || printf plan)"
-      FILES_TO_READ="${FILES_TO_READ}- \`${rel}\` (${label})\n"
+      ALL_DOCS="${ALL_DOCS}${f}|${label}\n"
+      if grep -Fxq -- "$rel" <<<"$CHANGED_PATHS"; then
+        add_doc "$f" "$label"
+      fi
     done
   done
 done
+
+# Nothing touched: fall back to the most recently modified docs.
+if [ -z "$DOCS_LISTED" ] && [ -n "$ALL_DOCS" ]; then
+  while IFS='|' read -r f label; do
+    add_doc "$f" "$label"
+  done < <(
+    printf '%b' "$ALL_DOCS" | while IFS='|' read -r f label; do
+      printf '%s|%s|%s\n' "$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")" "$f" "$label"
+    done | sort -t'|' -k1,1nr | head -n "$MAX_DOCS_FALLBACK" | cut -d'|' -f2-
+  )
+fi
 
 if [ -z "$FILES_TO_READ" ]; then
   FILES_TO_READ="- (no plan or spec files found)\n"
