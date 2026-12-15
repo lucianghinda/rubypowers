@@ -10,7 +10,7 @@
   few hundred lines in every handoff and again after every compaction. It now
   lists the ones this branch touched (uncommitted, or committed since it left
   the default branch). When there are none, it lists the three most recently
-  modified.
+  modified. (#31)
 
 ## [8.1.0] - 2026-10-31
 
